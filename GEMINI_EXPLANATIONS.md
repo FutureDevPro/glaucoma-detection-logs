@@ -66,3 +66,44 @@ Detailed, jargon-free Hinglish explanations generated via `/explain-log`, cross-
      - **P2 (Architecture & Regularization):** Early ViT blocks freeze karo (`freeze_vit_blocks: 8–10`) ya lighter backbone (`convnext_tiny` / `vit_small` + DropPath) use karo, MixUp/CutMix + stronger photometric/domain randomization add karo, Branch A/C ko wider context (`2.5R–3.0R` / full fundus) do aur optional multi-task `vCDR` / cup-disc supervision add karo.
      - **P3 (Calibration & Inference Bugs):** Multi-center validation use karo, OOF logits par Temperature Scaling lagao, aur `predict.py` / `gradcam.py` ke resize (`INTER_AREA`/`INTER_CUBIC`), V1 enhancement leakage, aur `1.1R` disc radius bugs fix karo.
 - **Why It Matters:** Jab tak data diversity, ACRIMA resolution shortcut, Drishti-only localizer, aur 111.4M-parameter overfitting fix nahi honge, sirf hyperparameters ya threshold tweak karne se model naye hospitals aur cameras (`G1020`, `ORIGA`, `RIM-ONE`, real clinic uploads) par accurate nahi banega. P0–P3 fixes apply karne se model camera style ke bajaye actual optic cup/rim damage seekhega.
+
+---
+## 2026-12-18 15:16: Full V2 Architecture Deep Dive
+- **Related Chat:** [V2 Model Accuracy Audit and Improvement Plan](./DETAILED_CHATS.md#2026-12-18-1514-v2-model-accuracy-audit-and-improvement-plan) | [Master Summary](./SUMMARY.md#2026-12-18)
+- **Quick Summary:** GlaucomaEye V2 ek 6-stage end-to-end pipeline hai jo raw retinal image se start karke `SegFormer-B0` se optic disc locate karta hai, `1.6R` (Global) aur `1.1R` (Local) crops par gentle V2 enhancement lagata hai, phir **Tripartite ABC Hybrid model** (2 ResNet-18 + 1 ViT-B/16 + Shared Cross-Attention, `111.4M` params, 5-fold ensemble) se glaucoma probability aur Dual-Pathway XAI (Grad-CAM + Biomarkers) generate karta hai.
+- **Real-Life Example:** Isse ek 3-doctor specialist board ki tarah samjho jisme pehla step ek radiologist (`SegFormer-B0`) hai jo photo mein exact optic disc par zoom circle lagata hai; phir teen specialists—ek wide-view CNN (`Branch A`), ek close-up cup specialist CNN (`Branch B`), aur ek global pattern reader Transformer (`Branch C`)—aapas mein cross-attention ke through notes compare karke final diagnosis aur explanation report dete hain.
+- **Step-by-Step Deep Dive:**
+  1. **Stage 1 — Optic Disc Localization (`SegFormer-B0` + Fallbacks):**
+     - Sabse pehle raw RGB fundus image `SegmentationDiscLocalizer` (`src/models/disc_localizer.py`) mein jaati hai—bina kisi contrast enhancement ke, kyunki V2 localizer raw pixels par trained hai.
+     - Andar `SegFormerODSegmentor` (`tools/unet_disc_segmentation/model_v2.py`, `nvidia/mit-b0` encoder + All-MLP decoder, ~3.7M params) `letterbox_square` (`512x512`, aspect ratio preserve karke black padding ke saath) par 1-channel optic disc mask predict karta hai.
+     - `postprocess_od_prob` (`tools/unet_disc_segmentation/infer_v2.py`) `0.5` threshold aur `MORPH_CLOSE` (crossing vessels fill karne ke liye) lagata hai, best circular contour choose karke center `(cx, cy)`, `radius`, aur `confidence` (`mean_prob * circularity`) nikaalta hai. Agar detection fail ho ya `confidence < 0.25` ho, toh yeh `HeuristicDiscFinder` (top 98th percentile bright blob) ya `fixed_centre_fallback` par girta hai.
+  2. **Stage 2 — Dual-Scale Cropping (`1.6R` & `1.1R`) aur V2 Enhancement:**
+     - Native raw RGB se `(cx, cy, radius)` ke around do square crops kaate jaate hain (`tools/pipeline_preprocess_and_crop_v2.py`, `configs/final_abc_tripartite_model.json`):
+       - **Global crop (`1.6R`)**: half-side `1.6 * radius` (optic disc + aas-paas ka peripapillary area).
+       - **Local crop (`1.1R`)**: half-side `1.1 * radius` (sirf optic disc, rim aur cup par tight zoom).
+     - Agar crop border image ke bahar jaaye toh `padding_mode="black"` (0,0,0) lagta hai, aur dono crops `224x224` par resize hote hain (`smart_resize`: downsampling ke liye `INTER_AREA`, upsampling ke liye `INTER_CUBIC`).
+     - Phir **Enhancement V2** (`tools/preprocess_enhancement_v2.py`) *crop karne ke baad* `224x224` par chalta hai:
+       1. Valid-ROI mask (`max(RGB) > 8`) black padding ko untouched `(0,0,0)` rakhta hai.
+       2. LAB color space ke L-channel par soft multiplicative shading correction (`sigma=55`, `blend=0.30`) camera vignetting level karta hai bina cup ki whiteness (pallor) mitaye.
+       3. Gentle LAB L-CLAHE (`clipLimit=1.5`, `tileGridSize=(4,4)`) fine contrast clean karta hai aur `a/b` natural color preserve karta hai.
+  3. **Stage 3 — Synchronized Transforms V2 (`src/datasets/transforms_v2.py`):**
+     - Training mein `PairTrainTransformV2` ek hi random draw `(Global 1.6R, Local 1.1R)` dono par lagata hai taaki dono branches ko same eye orientation aur tone mile: Horizontal Flip (`p=0.5`), `28px` reflection-padded Affine (`±10°` rotation, `±2%` shift, `0.96–1.02` scale, `p=0.7`), mild ColorJitter (`0.08, 0.08, 0.05`, `hue=0`, `p=0.4`), aur ImageNet normalization.
+     - Eval/Inference mein `build_eval_transform_v2` seedha `Resize((224,224))` + ImageNet normalize karta hai (V1 ka `CenterCrop(224)` hata diya gaya hai taaki `1.6R` edge cut na ho).
+  4. **Stage 4 — Tripartite ABC Hybrid Network (`DualBranchHybridGlaucomaModel`, 111.4M Params):**
+     - `src/models/hybrid.py`, `backbones.py`, aur `fusion.py` mein model ko `(B, 2, 3, 224, 224)` tensor milta hai (`x[:, 0] = 1.6R`, `x[:, 1] = 1.1R`):
+       - **Branch A (`global_cnn`)**: ResNet-18 (without avgpool/fc) `1.6R` ko `(B, 512, 7, 7)` -> **`49` spatial tokens (`512`-d)** mein convert karta hai.
+       - **Branch B (`local_cnn`)**: Alag independent ResNet-18 `1.1R` ko **`49` spatial tokens (`512`-d)** mein convert karta hai.
+       - **Branch C (`vit`)**: ViT-B/16 `1.6R` se **`196` patch tokens (`768`-d)** + **`1` CLS token (`768`-d)** nikaalta hai.
+     - **Shared `CrossAttentionFusion` (8 heads, `fusion_dim=512`, `attention_dropout=0.2`):**
+       - CNN tokens ko `Linear(512->512) + LayerNorm` se **Query (Q)** banaya jaata hai, aur ViT ke `196` patch tokens ko `Linear(768->512)` se **Key/Value (K/V)** banaya jaata hai.
+       - Ek hi shared `MultiheadAttention` module do baar call hota hai: pehle `Q = global_cnn` ke saath (`pooled_global`, `512`-d), phir `Q = local_cnn` ke saath (`pooled_local`, `512`-d), dono mein residual + `LayerNorm` + mean-pooling lagti hai.
+     - **Classification Head:** ViT CLS token ko `Linear(768->512)` se project karke teeno vectors `[pooled_global, pooled_local, cls_vec]` concatenate hote hain -> **`1536`-d vector** -> `LayerNorm(1536) -> Linear(1536->256) -> GELU -> Dropout(0.5) -> Linear(256->1)` -> single glaucoma logit.
+  5. **Stage 5 — 5-Fold Stratified CV Training & Ensemble Inference:**
+     - `src/training/train_cv.py` aur `train.py` `614` dev images (`data/splits/cv_5fold_v2/`, 192 Gate-5 test set untouched) par 5 fold models train karte hain (`models/checkpoints/final_abc_tripartite_fold{0..4}_best.pt`).
+     - Training setup: `WeightedRandomSampler` (`drishti_target_ratio=0.18`, `balance_classes=True`), `AdamW` (`head_lr=3e-4`, `backbone_lr=3e-5`, `weight_decay=0.01`), `BCEWithLogitsLoss` (`label_smoothing=0.03`), 3-epoch warmup + Cosine Annealing (`eta_min=1e-6`), CUDA AMP, grad clip `1.0`, aur `selection_metric=macro_dataset_auc` (`min_best_epoch=10`, `patience=10`).
+     - `final_abc_tripartite_cv5_ensemble.json` inference ke time teeno branches wale 5 fold models run karke unki sigmoid probabilities ka average nikaalta hai aur threshold (`0.50` default ya validation presets) se `GLAUCOMA` / `NORMAL` decide karta hai.
+  6. **Stage 6 — Dual-Pathway Explainable AI (XAI) & Web App:**
+     - **Neural Path (`DualBranchGradCAM`, `src/explainability/gradcam.py`):** `global_cnn` aur `local_cnn` ke `layer4` par hooks laga ke `7x7 -> 224x224` Grad-CAM heatmaps, intra-disc attention %, aur Inferior/Superior/Nasal/Temporal quadrant attention nikaalta hai.
+     - **Biomarker Path (`BiomarkerExtractor`, `src/explainability/biomarkers.py`):** `1.5R` disc crop par luminance percentiles (`35th`/`65th`) se disc/cup estimate karke `vCDR`, `hCDR`, rim thickness, ISNT compliance, aur focal notch flags nikaalta hai.
+     - **Clinical Explainer & Tornado UI (`report_generator.py`, `src/web/app.py`):** Probability + `vCDR` + Grad-CAM ko combine karke Risk Tier (`LOW_RISK_NORMAL` se `HIGH_GLAUCOMA_SUSPICION`) aur clinical report banata hai aur Dashboard, Model Info, Grad-CAM, aur Cross-Evaluation tabs par serve karta hai.
+- **Why It Matters:** Poori V2 architecture ek cohesive pipeline hai—agar upstream `SegFormer-B0` crop galat kaate, ya `1.6R` aur `1.1R` redundant ho jaayein, ya `111.4M`-param head chhote dataset par overfit ho jaaye, toh downstream cross-attention, ensemble probability, aur Grad-CAM sab par asar padta hai. Is flow ko samajhne se har module mein exact targeted fix lagana easy ho jaata hai.

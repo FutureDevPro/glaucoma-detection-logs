@@ -15,6 +15,7 @@ Covers all 48 Antigravity sessions from project setup (`2026-11-18`) through `20
 - **Decisions:** Prioritized fixes: (P0) multi-center training using `All Datasets/*/Training` and eliminating ACRIMA resolution/padding shortcuts, (P1) retraining SegFormer-B0 on full `seg_manifest.csv` with two-pass refinement, (P2) reducing 111.4M-param overfitting & restoring distinct global vs. local FOVs, and (P3) fixing inference interpolation (`INTER_AREA`/`INTER_CUBIC` vs `BILINEAR`), V1 enhancement leakage, threshold calibration, and Grad-CAM/biomarker scaling.
 - **Gemini Explanations in this chat:**
   - [15:15 - V2 Model Accuracy Problems and Improvements](./GEMINI_EXPLANATIONS.md#2026-12-18-1515-v2-model-accuracy-problems-and-improvements)
+  - [15:16 - Full V2 Architecture Deep Dive](./GEMINI_EXPLANATIONS.md#2026-12-18-1516-full-v2-architecture-deep-dive)
 
 ---
 ## 2026-12-18 15:08: Backfill One-Month Antigravity Chat History
