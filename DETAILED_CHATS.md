@@ -14,7 +14,7 @@ Chronological engineering log for `glaucoma-detection`, cross-linked with [Maste
 - **Files Changed:** `.gitignore`, `.agents/rules/project-logger.md`, `~/.gemini/config/skills/explain-log/SKILL.md`, `dev-logs/SUMMARY.md`, `dev-logs/DETAILED_CHATS.md`, `dev-logs/GEMINI_EXPLANATIONS.md`
 - **Decisions:** Keep `dev-logs/` as a separate nested private repo; auto-commit locally inside `dev-logs/` and run `git push` only on explicit request.
 - **Gemini Explanations in this chat:**
-  - *(None yet — populated when `/explain-log` is run)*
+  - [15:00 - Dev-Logs and Explain-Log Setup Plan](./GEMINI_EXPLANATIONS.md#2026-12-18-1500-dev-logs-and-explain-log-setup-plan)
 
 ---
 ## 2026-12-17 22:11: Project Baseline and Git History Summary
