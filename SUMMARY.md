@@ -5,6 +5,7 @@ Quick mobile-friendly index of project progress, detailed chat logs, and Hinglis
 ---
 
 ## 2026-12-18
+- **15:14** — [V2 Model Accuracy Audit and Improvement Plan](./DETAILED_CHATS.md#2026-12-18-1514-v2-model-accuracy-audit-and-improvement-plan): Diagnosed V2 accuracy bottlenecks (cross-dataset collapse, ACRIMA resolution/padding shortcut, Drishti-only SegFormer-B0 localizer, 111.4M-param overfitting, and inference mismatches) with prioritized fixes.
 - **15:08** — [Backfill One-Month Antigravity Chat History](./DETAILED_CHATS.md#2026-12-18-1508-backfill-one-month-antigravity-chat-history): Recovered all 48 Antigravity conversations (`2026-11-18` to `2026-12-18`) and cross-referenced git commits, `results/`, `configs/`, and `report/` artifacts into `DETAILED_CHATS.md` and `SUMMARY.md`.
 - **14:50** — [Dev-Logs and Explain-Log Setup](./DETAILED_CHATS.md#2026-12-18-1450-dev-logs-and-explain-log-setup): Configured global `/explain-log` skill, workspace `project-logger.md` rule, `.gitignore`, and nested `dev-logs/` repository pointing to `FutureDevPro/glaucoma-detection-logs`. | [Gemini: Dev-Logs Setup Plan](./GEMINI_EXPLANATIONS.md#2026-12-18-1500-dev-logs-and-explain-log-setup-plan)
 

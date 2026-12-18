@@ -4,6 +4,19 @@ Chronological engineering log for `glaucoma-detection`, cross-linked with [Maste
 Covers all 48 Antigravity sessions from project setup (`2026-11-18`) through `2026-12-18`, verified against `ConversationService`, git history, `configs/`, `results/`, and `report/`.
 
 ---
+## 2026-12-18 15:14: V2 Model Accuracy Audit and Improvement Plan
+- **Master Summary:** [2026-12-18](./SUMMARY.md#2026-12-18)
+- **Goal:** Identify all problems hurting the V2 model's prediction accuracy and provide concrete improvements to make predictions accurate and generalizable.
+- **Actions Taken:**
+  - Audited V2 configs (`configs/final_abc_tripartite_model.json`, `configs/disc_seg_option2.json`), CV & test/cross-eval results (`results/web_reports/`, `models/checkpoints/final_abc_tripartite_cv5_ensemble.json`, `results/cv_5fold/`), and V2 preprocessing audit (`results/preprocessing_pipeline_v2/summary_audit.csv`).
+  - Audited training, localization, augmentation, and inference pipelines (`src/models/hybrid.py`, `src/models/disc_localizer.py`, `src/training/train.py`, `src/training/train_cv.py`, `src/datasets/transforms_v2.py`, `src/inference/predict.py`, `src/evaluation/metrics.py`, `src/web/app.py`, `tools/pipeline_preprocess_and_crop_v2.py`, `tools/unet_disc_segmentation/`).
+  - Verified image resolution/radius distributions across `data/raw/` and `All Datasets/` (`G1020`, `LAG`, `ORIGA`, `RIM-ONE`).
+- **Files Changed:** `dev-logs/SUMMARY.md`, `dev-logs/DETAILED_CHATS.md`
+- **Decisions:** Prioritized fixes: (P0) multi-center training using `All Datasets/*/Training` and eliminating ACRIMA resolution/padding shortcuts, (P1) retraining SegFormer-B0 on full `seg_manifest.csv` with two-pass refinement, (P2) reducing 111.4M-param overfitting & restoring distinct global vs. local FOVs, and (P3) fixing inference interpolation (`INTER_AREA`/`INTER_CUBIC` vs `BILINEAR`), V1 enhancement leakage, threshold calibration, and Grad-CAM/biomarker scaling.
+- **Gemini Explanations in this chat:**
+  - *(None yet — populated when `/explain-log` is run)*
+
+---
 ## 2026-12-18 15:08: Backfill One-Month Antigravity Chat History
 - **Master Summary:** [2026-12-18](./SUMMARY.md#2026-12-18)
 - **Goal:** Populate `dev-logs/DETAILED_CHATS.md` and `dev-logs/SUMMARY.md` with accurate descriptions of all past Antigravity chats over the last month (`2026-11-18` to `2026-12-18`).
